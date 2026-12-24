@@ -1,0 +1,6 @@
+{
+  "name": "DUO",
+  "description": "A strictly private little world made exclusively for two — featuring real-time couple chat, synchronized full-length music listening, and a shared memories gallery.",
+  "requestFramePermissions": ["microphone", "camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

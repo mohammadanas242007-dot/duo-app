@@ -1,0 +1,511 @@
+{
+  "entities": {
+    "DuoConfig": {
+      "title": "DuoConfig",
+      "description": "Owner-only security allowlist defining the exact two authorized Google email addresses.",
+      "type": "object",
+      "properties": {
+        "ownerEmail": {
+          "type": "string",
+          "maxLength": 160,
+          "pattern": "^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$"
+        },
+        "partnerEmail": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerEmail", "partnerEmail", "updatedAt"]
+    },
+    "DuoRoomShared": {
+      "title": "DuoRoomShared",
+      "description": "Non-PII shared room preferences visible only to the two authorized partners.",
+      "type": "object",
+      "properties": {
+        "ownerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "partnerUid": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "ownerName": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "partnerName": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "chatBackground": {
+          "type": "string",
+          "enum": ["petals", "blush", "linen", "ivory", "midnight"]
+        },
+        "anniversaryDate": {
+          "type": "string",
+          "maxLength": 10
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerUid", "partnerUid", "ownerName", "partnerName", "chatBackground", "anniversaryDate", "updatedAt"]
+    },
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Couple member profile without email PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "photoUrl": {
+          "type": "string",
+          "maxLength": 250000
+        },
+        "role": {
+          "type": "string",
+          "enum": ["owner", "partner"]
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"]
+        },
+        "online": {
+          "type": "boolean"
+        },
+        "typing": {
+          "type": "boolean"
+        },
+        "lastSeen": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "photoUrl", "role", "theme", "online", "typing", "lastSeen", "updatedAt"]
+    },
+    "ChatMessage": {
+      "title": "ChatMessage",
+      "description": "A private message between the two authorized partners.",
+      "type": "object",
+      "properties": {
+        "senderId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "type": {
+          "type": "string",
+          "enum": ["text", "sticker", "photo", "song", "voice", "gif"]
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "sticker": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "photoId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "voiceId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "voiceDuration": {
+          "type": "number"
+        },
+        "songRef": {
+          "type": "object"
+        },
+        "reactions": {
+          "type": "object"
+        },
+        "readBy": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["senderId", "type", "text", "sticker", "photoId", "reactions", "readBy", "createdAt"]
+    },
+    "ChatPhoto": {
+      "title": "ChatPhoto",
+      "description": "Compressed private photo attachment referenced by a chat message.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "dataUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 380000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "dataUrl", "createdAt"]
+    },
+    "ChatVoice": {
+      "title": "ChatVoice",
+      "description": "Compressed voice note audio attachment and waveform levels referenced by a chat message.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "audioData": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 480000
+        },
+        "mimeType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "duration": {
+          "type": "number"
+        },
+        "waveform": {
+          "type": "array"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "audioData", "mimeType", "duration", "waveform", "createdAt"]
+    },
+    "CallSession": {
+      "title": "CallSession",
+      "description": "Private WebRTC audio/video call signaling document between the two authorized partners.",
+      "type": "object",
+      "properties": {
+        "callerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "callerName": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "type": {
+          "type": "string",
+          "enum": ["audio", "video"]
+        },
+        "status": {
+          "type": "string",
+          "enum": ["ringing", "active", "ended", "declined", "missed"]
+        },
+        "offer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 20000
+        },
+        "answer": {
+          "type": "string",
+          "maxLength": 20000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["callerId", "callerName", "type", "status", "offer", "createdAt", "updatedAt"]
+    },
+    "IceCandidate": {
+      "title": "IceCandidate",
+      "description": "WebRTC ICE candidate exchanged during call setup.",
+      "type": "object",
+      "properties": {
+        "candidate": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["candidate", "createdAt"]
+    },
+    "MemoryItem": {
+      "title": "MemoryItem",
+      "description": "Private shared gallery photo memory.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "caption": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "memoryDate": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "favorite": {
+          "type": "boolean"
+        },
+        "imageData": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 420000
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["ownerId", "title", "caption", "memoryDate", "favorite", "imageData", "createdAt", "updatedAt"]
+    },
+    "MusicState": {
+      "title": "MusicState",
+      "description": "Synchronized playback state shared by both devices in real time.",
+      "type": "object",
+      "properties": {
+        "trackId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "artist": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "artwork": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "duration": {
+          "type": "number"
+        },
+        "streamUrl": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "isPlaying": {
+          "type": "boolean"
+        },
+        "positionSec": {
+          "type": "number"
+        },
+        "positionUpdatedAtMs": {
+          "type": "number"
+        },
+        "updatedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "trackId",
+        "title",
+        "artist",
+        "artwork",
+        "duration",
+        "streamUrl",
+        "isPlaying",
+        "positionSec",
+        "positionUpdatedAtMs",
+        "updatedBy",
+        "updatedAt"
+      ]
+    },
+    "MusicTrackEntry": {
+      "title": "MusicTrackEntry",
+      "description": "A full-length track entry stored in queue, favorites, or a shared playlist.",
+      "type": "object",
+      "properties": {
+        "trackId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "artist": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "artwork": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "duration": {
+          "type": "number"
+        },
+        "streamUrl": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 600
+        },
+        "addedBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "order": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["trackId", "title", "artist", "artwork", "duration", "streamUrl", "addedBy", "createdAt"]
+    },
+    "MusicPlaylist": {
+      "title": "MusicPlaylist",
+      "description": "A shared playlist created by either partner.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 240
+        },
+        "coverArt": {
+          "type": "string",
+          "maxLength": 600
+        },
+        "createdBy": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "trackCount": {
+          "type": "number"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["name", "description", "coverArt", "createdBy", "trackCount", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/duo_config/{configId}": {
+      "schema": { "$ref": "#/entities/DuoConfig" },
+      "description": "Owner-only security config holding authorized couple emails."
+    },
+    "/duo_room/{roomId}": {
+      "schema": { "$ref": "#/entities/DuoRoomShared" },
+      "description": "Shared room appearance and non-PII couple metadata."
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private profiles for the two authorized accounts without email PII."
+    },
+    "/messages/{messageId}": {
+      "schema": { "$ref": "#/entities/ChatMessage" },
+      "description": "Private real-time chat messages between Anas and his partner."
+    },
+    "/chat_photos/{photoId}": {
+      "schema": { "$ref": "#/entities/ChatPhoto" },
+      "description": "Compressed photo attachments referenced by private chat messages."
+    },
+    "/memories/{memoryId}": {
+      "schema": { "$ref": "#/entities/MemoryItem" },
+      "description": "Private shared photo memories gallery."
+    },
+    "/music_state/{stateId}": {
+      "schema": { "$ref": "#/entities/MusicState" },
+      "description": "Real-time synchronized full-length music playback state."
+    },
+    "/music_queue/{itemId}": {
+      "schema": { "$ref": "#/entities/MusicTrackEntry" },
+      "description": "Shared music listening queue."
+    },
+    "/music_favorites/{trackId}": {
+      "schema": { "$ref": "#/entities/MusicTrackEntry" },
+      "description": "Shared favorite full-length tracks."
+    },
+    "/music_playlists/{playlistId}": {
+      "schema": { "$ref": "#/entities/MusicPlaylist" },
+      "description": "Shared couple playlists."
+    },
+    "/music_playlists/{playlistId}/tracks/{trackId}": {
+      "schema": { "$ref": "#/entities/MusicTrackEntry" },
+      "description": "Tracks belonging to a shared couple playlist."
+    },
+    "/chat_voices/{voiceId}": {
+      "schema": { "$ref": "#/entities/ChatVoice" },
+      "description": "Compressed private voice notes referenced by chat messages."
+    },
+    "/calls/{callId}": {
+      "schema": { "$ref": "#/entities/CallSession" },
+      "description": "Real-time WebRTC audio/video call signaling between the two partners."
+    },
+    "/calls/{callId}/callerCandidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/IceCandidate" },
+      "description": "ICE candidates submitted by the caller."
+    },
+    "/calls/{callId}/calleeCandidates/{candidateId}": {
+      "schema": { "$ref": "#/entities/IceCandidate" },
+      "description": "ICE candidates submitted by the callee."
+    }
+  }
+}

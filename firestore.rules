@@ -1,0 +1,410 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core primitives
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function isOwner() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() == 'mohammadanas242007@gmail.com';
+    }
+
+    function isPartner() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && exists(/databases/$(database)/documents/duo_config/settings)
+        && get(/databases/$(database)/documents/duo_config/settings).data.partnerEmail is string
+        && get(/databases/$(database)/documents/duo_config/settings).data.partnerEmail.size() > 0
+        && request.auth.token.email.lower() == get(/databases/$(database)/documents/duo_config/settings).data.partnerEmail.lower();
+    }
+
+    // Strict two-account tenant gate (ONLY Anas or his explicitly configured verified partner)
+    function isAuthorizedDuo() {
+      return isOwner() || isPartner();
+    }
+
+    function isEmailLike(val) {
+      return val is string && val.size() <= 160 && val.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$');
+    }
+
+    function isDateStr(val) {
+      return val is string && val.size() == 10 && val.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    // Entity validators (never reference existing() or diff() inside these helpers)
+    function isValidDuoConfig(data) {
+      return data.keys().hasAll(['ownerEmail', 'partnerEmail', 'updatedAt'])
+        && data.keys().hasOnly(['ownerEmail', 'partnerEmail', 'updatedAt'])
+        && data.ownerEmail == 'mohammadanas242007@gmail.com'
+        && isEmailLike(data.ownerEmail)
+        && data.partnerEmail is string
+        && data.partnerEmail.size() <= 160
+        && (data.partnerEmail == '' || (isEmailLike(data.partnerEmail) && data.partnerEmail != data.ownerEmail))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidRoomShared(data) {
+      return data.keys().hasAll(['ownerUid', 'partnerUid', 'ownerName', 'partnerName', 'chatBackground', 'anniversaryDate', 'updatedAt'])
+        && data.keys().hasOnly(['ownerUid', 'partnerUid', 'ownerName', 'partnerName', 'chatBackground', 'anniversaryDate', 'updatedAt'])
+        && data.ownerUid is string && data.ownerUid.size() <= 128
+        && data.partnerUid is string && data.partnerUid.size() <= 128
+        && data.ownerName is string && data.ownerName.size() <= 40
+        && data.partnerName is string && data.partnerName.size() <= 40
+        && data.chatBackground in ['petals', 'blush', 'linen', 'ivory', 'midnight']
+        && data.anniversaryDate is string && (data.anniversaryDate == '' || isDateStr(data.anniversaryDate))
+        && data.updatedAt == request.time;
+    }
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoUrl', 'role', 'theme', 'online', 'typing', 'lastSeen', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoUrl', 'role', 'theme', 'online', 'typing', 'lastSeen', 'updatedAt'])
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 40
+        && data.photoUrl is string && data.photoUrl.size() <= 250000
+        && ((isOwner() && data.role == 'owner') || (isPartner() && data.role == 'partner'))
+        && data.theme in ['light', 'dark']
+        && data.online is bool
+        && data.typing is bool
+        && data.lastSeen == request.time
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSongRef(ref) {
+      return ref is map
+        && ref.keys().hasAll(['id', 'title', 'artist', 'artwork', 'duration', 'streamUrl'])
+        && ref.keys().hasOnly(['id', 'title', 'artist', 'artwork', 'duration', 'streamUrl'])
+        && ref.id is string && ref.id.size() >= 1 && ref.id.size() <= 128
+        && ref.title is string && ref.title.size() >= 1 && ref.title.size() <= 200
+        && ref.artist is string && ref.artist.size() >= 1 && ref.artist.size() <= 160
+        && ref.artwork is string && ref.artwork.size() <= 600
+        && ref.duration is number && ref.duration >= 0 && ref.duration <= 14400
+        && ref.streamUrl is string && ref.streamUrl.size() >= 1 && ref.streamUrl.size() <= 600;
+    }
+
+    function isValidChatMessage(data) {
+      return data.keys().hasAll(['senderId', 'type', 'text', 'sticker', 'photoId', 'reactions', 'readBy', 'createdAt'])
+        && data.keys().hasOnly(['senderId', 'type', 'text', 'sticker', 'photoId', 'voiceId', 'voiceDuration', 'songRef', 'reactions', 'readBy', 'createdAt'])
+        && data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128
+        && data.type in ['text', 'sticker', 'photo', 'song', 'voice', 'gif']
+        && data.text is string && data.text.size() <= 2000
+        && data.sticker is string && data.sticker.size() <= 400
+        && (
+          data.sticker == '' ||
+          data.sticker.matches('^[a-z0-9_]{1,40}$') ||
+          data.sticker.matches('^https://media1?\\.tenor\\.com/[A-Za-z0-9_\\-/.]+\\.(gif|webp)$')
+        )
+        && data.photoId is string && data.photoId.size() <= 128
+        && (!('voiceId' in data) || (data.voiceId is string && data.voiceId.size() <= 128))
+        && (!('voiceDuration' in data) || (data.voiceDuration is number && data.voiceDuration >= 0 && data.voiceDuration <= 90))
+        && (!('songRef' in data) || isValidSongRef(data.songRef))
+        && data.reactions is map && data.reactions.size() <= 2
+        && data.readBy is list && data.readBy.size() <= 2
+        && (data.readBy.size() == 0 || data.readBy[0] is string)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidChatVoice(data) {
+      return data.keys().hasAll(['ownerId', 'audioData', 'mimeType', 'duration', 'waveform', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'audioData', 'mimeType', 'duration', 'waveform', 'createdAt'])
+        && data.ownerId == request.auth.uid
+        && data.audioData is string && data.audioData.size() >= 1 && data.audioData.size() <= 480000
+        && data.mimeType is string && data.mimeType.size() >= 1 && data.mimeType.size() <= 80
+        && data.duration is number && data.duration >= 0 && data.duration <= 90
+        && data.waveform is list && data.waveform.size() >= 1 && data.waveform.size() <= 48
+        && data.createdAt == request.time;
+    }
+
+    function isValidCallSession(data) {
+      return data.keys().hasAll(['callerId', 'callerName', 'type', 'status', 'offer', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['callerId', 'callerName', 'type', 'status', 'offer', 'answer', 'createdAt', 'updatedAt'])
+        && data.callerId is string && data.callerId.size() >= 1 && data.callerId.size() <= 128
+        && data.callerName is string && data.callerName.size() <= 40
+        && data.type in ['audio', 'video']
+        && data.status in ['ringing', 'active', 'ended', 'declined', 'missed']
+        && data.offer is string && data.offer.size() >= 1 && data.offer.size() <= 20000
+        && (!('answer' in data) || (data.answer is string && data.answer.size() <= 20000))
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidIceCandidate(data) {
+      return data.keys().hasAll(['candidate', 'createdAt'])
+        && data.keys().hasOnly(['candidate', 'createdAt'])
+        && data.candidate is string && data.candidate.size() >= 1 && data.candidate.size() <= 2000
+        && data.createdAt == request.time;
+    }
+
+    function isValidChatPhoto(data) {
+      return data.keys().hasAll(['ownerId', 'dataUrl', 'createdAt'])
+        && data.keys().hasOnly(['ownerId', 'dataUrl', 'createdAt'])
+        && data.ownerId == request.auth.uid
+        && data.dataUrl is string && data.dataUrl.size() >= 1 && data.dataUrl.size() <= 380000
+        && data.createdAt == request.time;
+    }
+
+    function isValidMemoryItem(data) {
+      return data.keys().hasAll(['ownerId', 'title', 'caption', 'memoryDate', 'favorite', 'imageData', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['ownerId', 'title', 'caption', 'memoryDate', 'favorite', 'imageData', 'createdAt', 'updatedAt'])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 80
+        && data.caption is string && data.caption.size() <= 600
+        && isDateStr(data.memoryDate)
+        && data.favorite is bool
+        && data.imageData is string && data.imageData.size() >= 1 && data.imageData.size() <= 420000
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidMusicState(data) {
+      return data.keys().hasAll(['trackId', 'title', 'artist', 'artwork', 'duration', 'streamUrl', 'isPlaying', 'positionSec', 'positionUpdatedAtMs', 'updatedBy', 'updatedAt'])
+        && data.keys().hasOnly(['trackId', 'title', 'artist', 'artwork', 'duration', 'streamUrl', 'isPlaying', 'positionSec', 'positionUpdatedAtMs', 'updatedBy', 'updatedAt'])
+        && data.trackId is string && data.trackId.size() <= 128
+        && data.title is string && data.title.size() <= 200
+        && data.artist is string && data.artist.size() <= 160
+        && data.artwork is string && data.artwork.size() <= 600
+        && data.duration is number && data.duration >= 0 && data.duration <= 14400
+        && data.streamUrl is string && data.streamUrl.size() <= 600
+        && data.isPlaying is bool
+        && data.positionSec is number && data.positionSec >= 0 && data.positionSec <= 14400
+        && data.positionUpdatedAtMs is number && data.positionUpdatedAtMs >= 0
+        && data.updatedBy == request.auth.uid
+        && data.updatedAt == request.time;
+    }
+
+    function isValidMusicTrackEntry(data) {
+      return data.keys().hasAll(['trackId', 'title', 'artist', 'artwork', 'duration', 'streamUrl', 'addedBy', 'createdAt'])
+        && data.keys().hasOnly(['trackId', 'title', 'artist', 'artwork', 'duration', 'streamUrl', 'addedBy', 'order', 'createdAt'])
+        && data.trackId is string && data.trackId.size() >= 1 && data.trackId.size() <= 128
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 200
+        && data.artist is string && data.artist.size() >= 1 && data.artist.size() <= 160
+        && data.artwork is string && data.artwork.size() <= 600
+        && data.duration is number && data.duration >= 0 && data.duration <= 14400
+        && data.streamUrl is string && data.streamUrl.size() >= 1 && data.streamUrl.size() <= 600
+        && data.addedBy == request.auth.uid
+        && (!('order' in data) || (data.order is number && data.order >= 0))
+        && data.createdAt == request.time;
+    }
+
+    function isValidMusicPlaylist(data) {
+      return data.keys().hasAll(['name', 'description', 'coverArt', 'createdBy', 'trackCount', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'description', 'coverArt', 'createdBy', 'trackCount', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.description is string && data.description.size() <= 240
+        && data.coverArt is string && data.coverArt.size() <= 600
+        && data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128
+        && data.trackCount is number && data.trackCount >= 0 && data.trackCount <= 500
+        && data.createdAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    // 1. Owner-only allowlist containing authorized emails (PII isolation)
+    match /duo_config/{configId} {
+      allow get: if isValidId(configId) && configId == 'settings' && isOwner();
+      allow list: if false;
+      allow create: if isValidId(configId) && configId == 'settings' && isOwner() && isValidDuoConfig(incoming());
+      allow update: if isValidId(configId) && configId == 'settings' && isOwner() && isValidDuoConfig(incoming())
+        && incoming().ownerEmail == existing().ownerEmail
+        && incoming().diff(existing()).affectedKeys().hasOnly(['partnerEmail', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // 2. Shared non-PII room settings
+    match /duo_room/{roomId} {
+      allow get: if isValidId(roomId) && roomId == 'shared' && isAuthorizedDuo();
+      allow list: if false;
+      allow create: if isValidId(roomId) && roomId == 'shared' && isOwner() && isValidRoomShared(incoming());
+      allow update: if isAuthorizedDuo() && isValidId(roomId) && roomId == 'shared' && isValidRoomShared(incoming()) && (
+        (incoming().diff(existing()).affectedKeys().hasOnly(['chatBackground', 'anniversaryDate', 'updatedAt'])) ||
+        (isOwner() && incoming().diff(existing()).affectedKeys().hasOnly(['ownerUid', 'ownerName', 'updatedAt']) && incoming().ownerUid == request.auth.uid) ||
+        (isPartner() && incoming().diff(existing()).affectedKeys().hasOnly(['partnerUid', 'partnerName', 'updatedAt']) && incoming().partnerUid == request.auth.uid)
+      );
+      allow delete: if false;
+    }
+
+    // 3. Couple profiles (no email stored here)
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isAuthorizedDuo();
+      allow list: if isAuthorizedDuo();
+      allow create: if isValidId(userId) && isAuthorizedDuo() && userId == request.auth.uid && isValidUserProfile(incoming(), userId);
+      allow update: if isAuthorizedDuo() && isValidId(userId) && userId == request.auth.uid && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().role == existing().role
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'theme', 'lastSeen', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['online', 'typing', 'lastSeen', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoUrl', 'theme', 'online', 'typing', 'lastSeen', 'updatedAt'])
+        );
+      allow delete: if false;
+    }
+
+    // 4. Private real-time chat messages
+    match /messages/{messageId} {
+      allow get: if isValidId(messageId) && isAuthorizedDuo();
+      allow list: if isAuthorizedDuo();
+      allow create: if isValidId(messageId) && isAuthorizedDuo() && isValidChatMessage(incoming())
+        && incoming().senderId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAuthorizedDuo() && isValidId(messageId) && isValidChatMessage(incoming())
+        && incoming().senderId == existing().senderId
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'readBy']);
+      allow delete: if isValidId(messageId) && isAuthorizedDuo() && existing().senderId == request.auth.uid;
+    }
+
+    // 5. Private chat photo blobs (split out so message lists stay fast)
+    match /chat_photos/{photoId} {
+      allow get: if isValidId(photoId) && isAuthorizedDuo();
+      allow list: if false;
+      allow create: if isValidId(photoId) && isAuthorizedDuo() && isValidChatPhoto(incoming());
+      allow update: if false;
+      allow delete: if isValidId(photoId) && isAuthorizedDuo() && existing().ownerId == request.auth.uid;
+    }
+
+    // 6. Our Memories shared photo gallery
+    match /memories/{memoryId} {
+      allow get: if isValidId(memoryId) && isAuthorizedDuo();
+      allow list: if isAuthorizedDuo();
+      allow create: if isValidId(memoryId) && isAuthorizedDuo() && isValidMemoryItem(incoming())
+        && incoming().ownerId == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAuthorizedDuo() && isValidId(memoryId) && isValidMemoryItem(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['favorite', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'memoryDate', 'favorite', 'updatedAt'])
+        );
+      allow delete: if isValidId(memoryId) && isAuthorizedDuo();
+    }
+
+    // 7. Synchronized music playback state
+    match /music_state/{stateId} {
+      allow get: if isValidId(stateId) && stateId == 'current' && isAuthorizedDuo();
+      allow list: if false;
+      allow create: if isValidId(stateId) && stateId == 'current' && isAuthorizedDuo() && isValidMusicState(incoming());
+      allow update: if isAuthorizedDuo() && isValidId(stateId) && stateId == 'current' && isValidMusicState(incoming())
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'trackId', 'title', 'artist', 'artwork', 'duration', 'streamUrl',
+          'isPlaying', 'positionSec', 'positionUpdatedAtMs', 'updatedBy', 'updatedAt'
+        ]);
+      allow delete: if false;
+    }
+
+    // 8. Shared music queue
+    match /music_queue/{itemId} {
+      allow get: if isValidId(itemId) && isAuthorizedDuo();
+      allow list: if isAuthorizedDuo();
+      allow create: if isValidId(itemId) && isAuthorizedDuo() && isValidMusicTrackEntry(incoming());
+      allow update: if false;
+      allow delete: if isValidId(itemId) && isAuthorizedDuo();
+    }
+
+    // 9. Shared favorite songs
+    match /music_favorites/{trackId} {
+      allow get: if isValidId(trackId) && isAuthorizedDuo();
+      allow list: if isAuthorizedDuo();
+      allow create: if isValidId(trackId) && isAuthorizedDuo() && isValidMusicTrackEntry(incoming()) && incoming().trackId == trackId;
+      allow update: if false;
+      allow delete: if isValidId(trackId) && isAuthorizedDuo();
+    }
+
+    // 10. Shared playlists & nested tracks (Master Gate)
+    match /music_playlists/{playlistId} {
+      allow get: if isValidId(playlistId) && isAuthorizedDuo();
+      allow list: if isAuthorizedDuo();
+      allow create: if isValidId(playlistId) && isAuthorizedDuo() && isValidMusicPlaylist(incoming())
+        && incoming().createdBy == request.auth.uid
+        && incoming().createdAt == request.time;
+      allow update: if isAuthorizedDuo() && isValidId(playlistId) && isValidMusicPlaylist(incoming())
+        && incoming().createdBy == existing().createdBy
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'coverArt', 'trackCount', 'updatedAt']);
+      allow delete: if isValidId(playlistId) && isAuthorizedDuo();
+
+      match /tracks/{trackId} {
+        allow get: if isValidId(playlistId) && isValidId(trackId) && isAuthorizedDuo()
+          && exists(/databases/$(database)/documents/music_playlists/$(playlistId));
+        allow list: if isAuthorizedDuo() && exists(/databases/$(database)/documents/music_playlists/$(playlistId));
+        allow create: if isValidId(playlistId) && isValidId(trackId) && isAuthorizedDuo()
+          && exists(/databases/$(database)/documents/music_playlists/$(playlistId))
+          && isValidMusicTrackEntry(incoming())
+          && incoming().trackId == trackId;
+        allow update: if false;
+        allow delete: if isValidId(playlistId) && isValidId(trackId) && isAuthorizedDuo()
+          && exists(/databases/$(database)/documents/music_playlists/$(playlistId));
+      }
+    }
+
+    // 11. Private voice note audio blobs (split out so message lists stay fast)
+    match /chat_voices/{voiceId} {
+      allow get: if isValidId(voiceId) && isAuthorizedDuo();
+      allow list: if false;
+      allow create: if isValidId(voiceId) && isAuthorizedDuo() && isValidChatVoice(incoming());
+      allow update: if false;
+      allow delete: if isValidId(voiceId) && isAuthorizedDuo() && existing().ownerId == request.auth.uid;
+    }
+
+    // 12. Private WebRTC audio/video call signaling
+    match /calls/{callId} {
+      allow get: if isValidId(callId) && isAuthorizedDuo();
+      allow list: if isAuthorizedDuo();
+      allow create: if isValidId(callId) && isAuthorizedDuo() && isValidCallSession(incoming())
+        && incoming().callerId == request.auth.uid
+        && incoming().status == 'ringing'
+        && incoming().createdAt == request.time;
+      allow update: if isAuthorizedDuo() && isValidId(callId) && isValidCallSession(incoming())
+        && incoming().callerId == existing().callerId
+        && incoming().type == existing().type
+        && incoming().offer == existing().offer
+        && incoming().createdAt == existing().createdAt
+        && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'answer', 'updatedAt']);
+      allow delete: if isValidId(callId) && isAuthorizedDuo();
+
+      match /callerCandidates/{candidateId} {
+        allow get: if isValidId(callId) && isValidId(candidateId) && isAuthorizedDuo()
+          && exists(/databases/$(database)/documents/calls/$(callId));
+        allow list: if isAuthorizedDuo() && exists(/databases/$(database)/documents/calls/$(callId));
+        allow create: if isValidId(callId) && isValidId(candidateId) && isAuthorizedDuo()
+          && exists(/databases/$(database)/documents/calls/$(callId))
+          && isValidIceCandidate(incoming());
+        allow update: if false;
+        allow delete: if isValidId(callId) && isValidId(candidateId) && isAuthorizedDuo()
+          && exists(/databases/$(database)/documents/calls/$(callId));
+      }
+
+      match /calleeCandidates/{candidateId} {
+        allow get: if isValidId(callId) && isValidId(candidateId) && isAuthorizedDuo()
+          && exists(/databases/$(database)/documents/calls/$(callId));
+        allow list: if isAuthorizedDuo() && exists(/databases/$(database)/documents/calls/$(callId));
+        allow create: if isValidId(callId) && isValidId(candidateId) && isAuthorizedDuo()
+          && exists(/databases/$(database)/documents/calls/$(callId))
+          && isValidIceCandidate(incoming());
+        allow update: if false;
+        allow delete: if isValidId(callId) && isValidId(candidateId) && isAuthorizedDuo()
+          && exists(/databases/$(database)/documents/calls/$(callId));
+      }
+    }
+  }
+}

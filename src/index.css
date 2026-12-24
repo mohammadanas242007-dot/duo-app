@@ -1,0 +1,213 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-display: "Cormorant Garamond", Georgia, Cambria, serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --color-duo-cream: #FFFBF8;
+  --color-duo-blush: #FBEFF2;
+  --color-duo-petal: #F3D6DE;
+  --color-duo-rose: #B44D69;
+  --color-duo-rose-deep: #8F354E;
+  --color-duo-ink: #2B1F23;
+  --color-duo-muted: #786269;
+  --color-duo-night: #151012;
+  --color-duo-night-surface: #20191C;
+  --color-duo-night-elevated: #2A2024;
+  --color-duo-night-border: #382B30;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    min-height: 100%;
+    font-family: var(--font-sans);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  html,
+  body {
+    overscroll-behavior-y: none;
+  }
+
+  button,
+  a,
+  input,
+  select,
+  textarea,
+  [role="button"] {
+    touch-action: manipulation;
+  }
+
+  /* Prevent iOS Safari auto-zooming on input focus */
+  @media (max-width: 640px) {
+    input:not([type="range"]):not([type="checkbox"]):not([type="radio"]),
+    textarea,
+    select {
+      font-size: 16px !important;
+    }
+  }
+
+  .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+/* Soft luminous glow strictly reserved for the creator signature and active vinyl */
+.creator-glow {
+  text-shadow: 0 2px 18px rgba(180, 77, 105, 0.34), 0 0 28px rgba(243, 214, 222, 0.72);
+}
+
+.dark .creator-glow {
+  text-shadow: 0 2px 22px rgba(235, 148, 172, 0.5), 0 0 32px rgba(180, 77, 105, 0.42);
+}
+
+@keyframes duo-float-in {
+  from {
+    opacity: 0;
+    transform: translateY(14px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes duo-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes duo-vinyl-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes duo-gentle-breath {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.85;
+  }
+  50% {
+    transform: scale(1.04);
+    opacity: 1;
+  }
+}
+
+.animate-duo-float-in {
+  animation: duo-float-in 0.7s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-duo-fade-in {
+  animation: duo-fade-in 0.45s cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-duo-vinyl {
+  animation: duo-vinyl-spin 24s linear infinite;
+}
+
+.animate-duo-vinyl-paused {
+  animation: duo-vinyl-spin 24s linear infinite;
+  animation-play-state: paused;
+}
+
+.animate-duo-breath {
+  animation: duo-gentle-breath 4.5s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-duo-float-in,
+  .animate-duo-fade-in,
+  .animate-duo-vinyl,
+  .animate-duo-breath {
+    animation: none !important;
+  }
+}
+
+/* Refined scrollbars & native momentum scrolling */
+.duo-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+.duo-scroll::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+.duo-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.duo-scroll::-webkit-scrollbar-thumb {
+  background: rgba(180, 77, 105, 0.2);
+  border-radius: 9999px;
+}
+.dark .duo-scroll::-webkit-scrollbar-thumb {
+  background: rgba(232, 152, 172, 0.24);
+}
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+/* Smooth GPU-friendly row virtualization for large chat/track lists */
+.duo-cv-row {
+  content-visibility: auto;
+  contain-intrinsic-size: 0 68px;
+}
+
+/* Sleek Spotify-style audio scrubber */
+.duo-range {
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  cursor: pointer;
+}
+.duo-range::-webkit-slider-runnable-track {
+  height: 4px;
+  border-radius: 9999px;
+}
+.duo-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 15px;
+  height: 15px;
+  border-radius: 9999px;
+  background: #9E3E58;
+  margin-top: -5.5px;
+  box-shadow: 0 2px 6px rgba(158, 62, 88, 0.35);
+  transition: transform 0.12s ease;
+}
+.dark .duo-range::-webkit-slider-thumb {
+  background: #F4B6C7;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+.duo-range:hover::-webkit-slider-thumb,
+.duo-range:active::-webkit-slider-thumb {
+  transform: scale(1.22);
+}
+.duo-range:disabled::-webkit-slider-thumb {
+  opacity: 0;
+}
+.duo-range::-moz-range-thumb {
+  width: 13px;
+  height: 13px;
+  border: 0;
+  border-radius: 9999px;
+  background: #9E3E58;
+}
+.dark .duo-range::-moz-range-thumb {
+  background: #F4B6C7;
+}
+
